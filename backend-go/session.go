@@ -88,14 +88,14 @@ func setTokenCookies(c echo.Context, creds *authapi.Credentials) error {
 		}
 	}
 	secure := secureCookies()
-	c.SetCookie(&http.Cookie{Name: "access_token", Value: creds.AccessToken, HttpOnly: true, Secure: secure, SameSite: http.SameSiteLaxMode, Path: "/", MaxAge: 3600})
-	c.SetCookie(&http.Cookie{Name: "id_token", Value: creds.IdToken, HttpOnly: true, Secure: secure, SameSite: http.SameSiteLaxMode, Path: "/", MaxAge: 3600})
+	c.SetCookie(&http.Cookie{Name: "access_token", Value: creds.AccessToken, HttpOnly: true, Secure: secure, SameSite: http.SameSiteStrictMode, Path: "/", MaxAge: 3600})
+	c.SetCookie(&http.Cookie{Name: "id_token", Value: creds.IdToken, HttpOnly: true, Secure: secure, SameSite: http.SameSiteStrictMode, Path: "/", MaxAge: 3600})
 
 	// リフレッシュトークンがない場合は、以前の Cookie を残さない。
 	if refreshAge > 0 {
-		c.SetCookie(&http.Cookie{Name: "refresh_token", Value: refreshToken, HttpOnly: true, Secure: secure, SameSite: http.SameSiteLaxMode, Path: "/", MaxAge: refreshAge})
+		c.SetCookie(&http.Cookie{Name: "refresh_token", Value: refreshToken, HttpOnly: true, Secure: secure, SameSite: http.SameSiteStrictMode, Path: "/", MaxAge: refreshAge})
 	} else {
-		c.SetCookie(&http.Cookie{Name: "refresh_token", Value: "", HttpOnly: true, Secure: secure, SameSite: http.SameSiteLaxMode, Path: "/", MaxAge: -1})
+		c.SetCookie(&http.Cookie{Name: "refresh_token", Value: "", HttpOnly: true, Secure: secure, SameSite: http.SameSiteStrictMode, Path: "/", MaxAge: -1})
 	}
 	return nil
 }
@@ -127,8 +127,8 @@ func refreshTokens(c echo.Context) error {
 		return c.NoContent(http.StatusBadGateway)
 	}
 	secure := secureCookies()
-	c.SetCookie(&http.Cookie{Name: "id_token", Value: creds.IdToken, HttpOnly: true, Secure: secure, SameSite: http.SameSiteLaxMode, Path: "/", MaxAge: 3600})
-	c.SetCookie(&http.Cookie{Name: "access_token", Value: creds.AccessToken, HttpOnly: true, Secure: secure, SameSite: http.SameSiteLaxMode, Path: "/", MaxAge: 3600})
+	c.SetCookie(&http.Cookie{Name: "id_token", Value: creds.IdToken, HttpOnly: true, Secure: secure, SameSite: http.SameSiteStrictMode, Path: "/", MaxAge: 3600})
+	c.SetCookie(&http.Cookie{Name: "access_token", Value: creds.AccessToken, HttpOnly: true, Secure: secure, SameSite: http.SameSiteStrictMode, Path: "/", MaxAge: 3600})
 	return c.NoContent(http.StatusOK)
 }
 
@@ -146,7 +146,7 @@ func logout(c echo.Context) error {
 	}
 	secure := secureCookies()
 	for _, name := range []string{"access_token", "id_token", "refresh_token"} {
-		c.SetCookie(&http.Cookie{Name: name, Value: "", HttpOnly: true, Secure: secure, SameSite: http.SameSiteLaxMode, Path: "/", MaxAge: -1})
+		c.SetCookie(&http.Cookie{Name: name, Value: "", HttpOnly: true, Secure: secure, SameSite: http.SameSiteStrictMode, Path: "/", MaxAge: -1})
 	}
 	return c.JSON(http.StatusOK, map[string]interface{}{"success": true, "message": "Logout successful"})
 }

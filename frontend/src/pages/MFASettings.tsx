@@ -82,7 +82,7 @@ function MFASettings({ account }: { account: string }) {
           メール方式を有効にする
         </button>
         {!settings.email_available && <p>{settings.email_unavailable_reason}</p>}
-        {settings.enabled && <button type="button" className="login-button" disabled={loading} onClick={() => { if (window.confirm('多要素認証を無効にしますか？')) run('/mfa/settings/disable'); }}>
+        {settings.enabled && <button type="button" className="login-button" style={{ marginTop: 12 }} disabled={loading} onClick={() => { if (window.confirm('多要素認証を無効にしますか？')) run('/mfa/settings/disable'); }}>
           多要素認証を無効にする
         </button>}
         <p>認証手段を利用できなくなった場合は管理者にお問い合わせください。</p>
