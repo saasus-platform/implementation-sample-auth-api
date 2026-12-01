@@ -1,7 +1,8 @@
-import React, { useState, useMemo } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import React, { useState, useMemo, useEffect } from 'react';
+import { useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import axios from 'axios';
 import apiClient from '../lib/api';
+import { completeDeviceAuthentication, getDevice } from '../lib/deviceAuth';
 import { SRPAuthHelper, getNowString } from '../lib/srpAuth';
 
 // バックエンドの実際のレスポンス形状（snake_case）
@@ -23,23 +24,25 @@ interface VerifyApiResponse {
   challenge_name?: string;
   session?: string;
   username?: string;
+  device_warning?: string;
 }
 
-type LoginMode = 'email' | 'id';
+type LoginMode = 'standard' | 'tenantDomain';
 
 function LoginPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams] = useSearchParams();
 
   // URLクエリパラメータからtenant_idを取得（ID認証用）
   const tenantIdFromUrl = useMemo(() => searchParams.get('tenant_id') || '', [searchParams]);
   const hasTenantIdInUrl = tenantIdFromUrl !== '';
 
-  // ログインモード（メールアドレス or ID認証）
-  const [loginMode, setLoginMode] = useState<LoginMode>(hasTenantIdInUrl ? 'id' : 'email');
+  // 通常のログインと、テナント属性からメールアドレスを組み立てる応用例を切り替える。
+  const [loginMode, setLoginMode] = useState<LoginMode>(hasTenantIdInUrl ? 'tenantDomain' : 'standard');
 
-  // メールアドレス認証用
-  const [email, setEmail] = useState('');
+  // メールアドレスまたは SaaSus のログイン ID
+  const [account, setAccount] = useState('');
 
   // ID認証用
   const [userId, setUserId] = useState('');
@@ -48,15 +51,20 @@ function LoginPage() {
   // 共通
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState((location.state as { notice?: string } | null)?.notice || '');
   const [isError, setIsError] = useState(false);
+  const [deviceMode, setDeviceMode] = useState('');
+  const [rememberDevice, setRememberDevice] = useState(false);
+  useEffect(() => {
+    apiClient.get('/device/settings').then(({ data }) => setDeviceMode(data.mode)).catch(() => setDeviceMode('unavailable'));
+  }, []);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent, deviceRetry = false) => {
     e.preventDefault();
 
-    if (loginMode === 'email') {
-      if (!email || !password) {
-        setMessage('メールアドレスとパスワードを入力してください');
+    if (loginMode === 'standard') {
+      if (!account || !password) {
+        setMessage('メールアドレスまたはログイン ID とパスワードを入力してください');
         setIsError(true);
         return;
       }
@@ -83,10 +91,10 @@ function LoginPage() {
       const srpA = srpHelper.getLargeAValue();
 
       // Step 2: チャレンジリクエスト（ログインモードに応じてエンドポイントとパラメータを切り替え）
-      const challengeEndpoint = loginMode === 'email' ? '/challenge' : '/challenge-id';
-      const challengeBody = loginMode === 'email'
-        ? { email, srp_a: srpA }
-        : { user_id: userId, tenant_id: tenantId, srp_a: srpA };
+      const challengeEndpoint = loginMode === 'tenantDomain' ? '/challenge-id' : '/challenge';
+      const challengeBody = loginMode === 'tenantDomain'
+        ? { user_id: userId, tenant_id: tenantId, srp_a: srpA }
+        : { username: account, srp_a: srpA };
 
       const challengeResponse = await apiClient.post<ChallengeApiResponse>(
         challengeEndpoint,
@@ -126,27 +134,48 @@ function LoginPage() {
           timestamp: dateNow,
           secret_block: challengeResponse.data.secret_block!,
           session: challengeResponse.data.session || '',
+          // 記憶済み端末がある場合は、パスワード検証時に端末キーを渡す。
+          device_key: getDevice(challengeResponse.data.username!)?.key,
         }
       );
 
+      // 端末認証が必要な場合は続けて処理し、新しい端末があれば登録する。
+      verifyResponse.data = await completeDeviceAuthentication(verifyResponse.data, challengeResponse.data.username!, rememberDevice);
+
+      // 選択した端末記憶の設定は、追加認証の画面へ引き継ぐ。
       // NEW_PASSWORD_REQUIRED チャレンジの検知（初回ログイン時の仮パスワード）
       if (verifyResponse.data.challenge_name === 'NEW_PASSWORD_REQUIRED') {
         navigate('/change-password', {
           state: {
             session: verifyResponse.data.session,
             username: verifyResponse.data.username,
+            remember_device: rememberDevice,
           },
         });
         return;
       }
 
+      if (verifyResponse.data.challenge_name) {
+        if (['SOFTWARE_TOKEN_MFA', 'EMAIL_OTP'].includes(verifyResponse.data.challenge_name)) {
+          navigate('/mfa', { state: { ...verifyResponse.data, remember_device: rememberDevice } });
+        } else {
+          setMessage('対応していない認証チャレンジです。');
+          setIsError(true);
+        }
+        return;
+      }
+
       if (verifyResponse.data.success) {
-        navigate('/dashboard');
+        navigate('/dashboard', { state: { notice: verifyResponse.data.device_warning } });
       } else {
         setMessage(verifyResponse.data.message);
         setIsError(true);
       }
     } catch (error) {
+      if (axios.isAxiosError(error) && error.response?.status === 409 && error.response.data?.device_retry && !deviceRetry) {
+        await handleSubmit(e, true);
+        return;
+      }
       if (axios.isAxiosError(error)) {
         if (error.response) {
           setMessage(error.response.data?.message || '認証に失敗しました');
@@ -173,51 +202,50 @@ function LoginPage() {
   return (
     <div className="login-container">
       <form className="login-form" onSubmit={handleSubmit}>
-        <h1>サインイン（SRP認証）</h1>
-        <p className="info-text">
-          パスワードはブラウザ内でのみ使用され、サーバーに送信されません
-        </p>
+        <h1>サインイン</h1>
 
         {/* ログインモード切り替えタブ */}
         <div className="login-tabs">
           <button
             type="button"
-            className={`login-tab ${loginMode === 'email' ? 'active' : ''}`}
-            onClick={() => handleTabChange('email')}
+            className={`login-tab ${loginMode === 'standard' ? 'active' : ''}`}
+            onClick={() => handleTabChange('standard')}
             disabled={loading}
           >
-            メールアドレス
+            メール / ID
           </button>
           <button
             type="button"
-            className={`login-tab ${loginMode === 'id' ? 'active' : ''}`}
-            onClick={() => handleTabChange('id')}
+            className={`login-tab ${loginMode === 'tenantDomain' ? 'active' : ''}`}
+            onClick={() => handleTabChange('tenantDomain')}
             disabled={loading}
           >
-            ID認証
+            ユーザー名＋テナント
           </button>
         </div>
 
-        {/* メールアドレス認証フォーム */}
-        {loginMode === 'email' && (
+        {/* メールアドレスとログイン ID は同じ API に渡す。 */}
+        {loginMode === 'standard' && (
           <div className="form-group">
-            <label htmlFor="email">メールアドレス</label>
+            <label htmlFor="account">メールアドレスまたはログイン ID</label>
             <input
-              type="email"
-              id="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="example@example.com"
+              type="text"
+              id="account"
+              value={account}
+              onChange={(e) => setAccount(e.target.value)}
               disabled={loading}
-              autoComplete="email"
+              autoComplete="username"
               required
             />
           </div>
         )}
 
         {/* ID認証フォーム */}
-        {loginMode === 'id' && (
+        {loginMode === 'tenantDomain' && (
           <>
+            <p className="info-text">
+              応用例：テナント属性の login_domain とユーザー名からメールアドレスを組み立ててログインします。利用には事前設定が必要です。
+            </p>
             {hasTenantIdInUrl && (
               <p className="tenant-info">
                 テナントID: <strong>{tenantIdFromUrl}</strong>（URLパラメータから取得）
@@ -270,6 +298,8 @@ function LoginPage() {
           />
         </div>
 
+        {deviceMode === 'userOptIn' && <label><input type="checkbox" checked={rememberDevice} onChange={e => setRememberDevice(e.target.checked)} disabled={loading} /> この端末を記憶する</label>}
+        {deviceMode === 'unavailable' && <p role="status">端末記憶の設定を確認できませんでした。</p>}
         <button type="submit" className="login-button" disabled={loading}>
           {loading ? 'サインイン中...' : 'サインイン'}
         </button>

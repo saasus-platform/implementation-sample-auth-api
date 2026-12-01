@@ -2,15 +2,21 @@ import React, { useState } from 'react';
 import { useLocation, useNavigate, Navigate } from 'react-router-dom';
 import axios from 'axios';
 import apiClient from '../lib/api';
+import { completeDeviceAuthentication, getDevice } from '../lib/deviceAuth';
 
 interface ChangePasswordResponse {
   success: boolean;
   message: string;
+  challenge_name?: string;
+  session?: string;
+  username?: string;
+  device_warning?: string;
 }
 
 interface LocationState {
   session: string;
   username: string;
+  remember_device?: boolean;
 }
 
 function PasswordChangePage() {
@@ -49,24 +55,32 @@ function PasswordChangePage() {
     setIsError(false);
 
     try {
+      // 新しいパスワードは session とともにバックエンド経由で SaaSus に送る。
       const response = await apiClient.post<ChangePasswordResponse>(
         '/new-password',
         {
           username: state.username,
           new_password: newPassword,
           session: state.session,
+          device_key: getDevice(state.username)?.key,
         }
       );
 
+      // パスワード変更後も追加認証が必要な場合がある。
+      response.data = await completeDeviceAuthentication(response.data, state.username, !!state.remember_device);
+      if (response.data.challenge_name) {
+        navigate('/mfa', { state: { ...response.data, remember_device: state.remember_device } });
+        return;
+      }
       if (response.data.success) {
         // 成功: トークンはhttpOnly Cookieにセット済みのためそのままダッシュボードへ
-        navigate('/dashboard');
+        navigate('/dashboard', { state: { notice: response.data.device_warning } });
       } else {
         setMessage(response.data.message || 'パスワードの変更に失敗しました');
         setIsError(true);
       }
     } catch (error) {
-      setMessage('パスワードの変更に失敗しました');
+      setMessage(axios.isAxiosError(error) && error.response?.data?.message || 'パスワードの変更に失敗しました');
       setIsError(true);
     } finally {
       setLoading(false);

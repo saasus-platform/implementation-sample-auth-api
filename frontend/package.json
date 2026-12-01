@@ -7,6 +7,7 @@
     "axios": "^1.12.2",
     "big-integer": "^1.6.52",
     "crypto-js": "^4.2.0",
+    "qrcode.react": "^4.2.0",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "react-router-dom": "^7.13.1",
