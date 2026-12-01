@@ -82,17 +82,3 @@ func TestMFASettingsAvailability(t *testing.T) {
 		})
 	}
 }
-
-func TestMFAMutationOrigin(t *testing.T) {
-	for _, tc := range []struct {
-		origin string
-		want   bool
-	}{{"http://localhost:3000", true}, {"https://evil.example", false}, {"", false}} {
-		req := httptest.NewRequest(http.MethodPost, "http://localhost/mfa/setup", nil)
-		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("Origin", tc.origin)
-		if got := allowCookieMutation(echo.New().NewContext(req, httptest.NewRecorder())); got != tc.want {
-			t.Errorf("origin %q: got %v", tc.origin, got)
-		}
-	}
-}

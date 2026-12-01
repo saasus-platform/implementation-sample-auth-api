@@ -40,15 +40,6 @@ func mfaEmailAvailability(c echo.Context, signInID *string) (bool, string) {
 	return true, ""
 }
 
-// 状態を変更する操作はブラウザの同一オリジンまたは開発用画面からのみ受け付ける。
-func allowCookieMutation(c echo.Context) bool {
-	origin := c.Request().Header.Get("Origin")
-	expected := "http://" + c.Request().Host
-	if c.Request().TLS != nil {
-		expected = "https://" + c.Request().Host
-	}
-	return strings.HasPrefix(c.Request().Header.Get("Content-Type"), "application/json") && (origin == expected || origin == "http://localhost:3000")
-}
 func mfaSettings(c echo.Context) error {
 	c.Response().Header().Set("Cache-Control", "no-store")
 	user, signInID, _, err := mfaIdentity(c)
@@ -63,9 +54,6 @@ func mfaSettings(c echo.Context) error {
 	return c.JSON(http.StatusOK, map[string]interface{}{"enabled": pref.JSON200.Enabled, "method": pref.JSON200.Method, "email_available": available, "email_unavailable_reason": reason})
 }
 func mfaSetup(c echo.Context) error {
-	if !allowCookieMutation(c) {
-		return c.NoContent(http.StatusForbidden)
-	}
 	user, _, token, err := mfaIdentity(c)
 	if err != nil {
 		return c.NoContent(http.StatusUnauthorized)
@@ -78,9 +66,6 @@ func mfaSetup(c echo.Context) error {
 	return c.JSON(http.StatusOK, map[string]string{"secret_code": response.JSON201.SecretCode})
 }
 func mfaSetupVerify(c echo.Context) error {
-	if !allowCookieMutation(c) {
-		return c.NoContent(http.StatusForbidden)
-	}
 	var req struct {
 		Code string `json:"code"`
 	}
@@ -104,9 +89,6 @@ func mfaSetupVerify(c echo.Context) error {
 	return c.JSON(http.StatusOK, map[string]string{"message": "認証アプリ方式を有効にしました。"})
 }
 func mfaEnableEmail(c echo.Context) error {
-	if !allowCookieMutation(c) {
-		return c.NoContent(http.StatusForbidden)
-	}
 	user, signInID, _, err := mfaIdentity(c)
 	if err != nil {
 		return c.NoContent(http.StatusUnauthorized)
@@ -123,9 +105,6 @@ func mfaEnableEmail(c echo.Context) error {
 }
 
 func mfaDisable(c echo.Context) error {
-	if !allowCookieMutation(c) {
-		return c.NoContent(http.StatusForbidden)
-	}
 	user, _, _, err := mfaIdentity(c)
 	if err != nil {
 		return c.NoContent(http.StatusUnauthorized)

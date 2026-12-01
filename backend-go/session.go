@@ -103,9 +103,6 @@ func setTokenCookies(c echo.Context, creds *authapi.Credentials) error {
 // refreshTokens はリフレッシュトークンを使い短命トークンだけを更新する。
 // リフレッシュトークンの Cookie は再設定せず、元の期限を維持する。
 func refreshTokens(c echo.Context) error {
-	if !allowCookieMutation(c) {
-		return c.NoContent(http.StatusForbidden)
-	}
 	cookie, err := c.Cookie("refresh_token")
 	if err != nil || cookie.Value == "" {
 		return c.NoContent(http.StatusUnauthorized)
@@ -134,9 +131,6 @@ func refreshTokens(c echo.Context) error {
 
 // logout はリフレッシュトークンを無効化した後に Cookie を削除する。
 func logout(c echo.Context) error {
-	if !allowCookieMutation(c) {
-		return c.NoContent(http.StatusForbidden)
-	}
 	token, err := c.Cookie("refresh_token")
 	if err == nil && token.Value != "" {
 		result, err := authClient.RevokeTokenWithResponse(c.Request().Context(), authapi.RevokeTokenParam{RefreshToken: token.Value})

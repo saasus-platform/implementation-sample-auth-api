@@ -33,6 +33,10 @@ func run() error {
 		return fmt.Errorf("failed to create auth client: %w", err)
 	}
 
+	if len(allowedOrigins()) == 0 {
+		return fmt.Errorf("APP_ORIGIN is required outside local development")
+	}
+
 	e := echo.New()
 	// 画面パスと Trace ID を Context に保存し、SDK の呼び出しに引き継ぐ。
 	e.Use(propagateSaaSusContext)
@@ -43,9 +47,7 @@ func run() error {
 	e.Use(
 		echomiddleware.CORSWithConfig(echomiddleware.CORSConfig{
 			AllowCredentials: true,
-			AllowOrigins: []string{
-				"http://localhost:3000", // React開発サーバー
-			},
+			AllowOrigins:     allowedOrigins(),
 			AllowMethods: []string{
 				http.MethodGet,
 				http.MethodPost,
@@ -61,6 +63,9 @@ func run() error {
 			MaxAge: 86400,
 		}),
 	)
+
+	// 全 POST リクエストの送信元と Content-Type を確認する。
+	e.Use(validatePostRequest)
 
 	// メールアドレスまたはログイン ID でログインを開始し、SRP チャレンジを取得する。
 	e.POST("/challenge", challenge)

@@ -26,9 +26,6 @@ type deviceChallengeRequest struct {
 
 // deviceChallenge はフロントエンドで生成した公開値を SaaSus に転送する。
 func deviceChallenge(c echo.Context) error {
-	if !allowCookieMutation(c) {
-		return c.NoContent(http.StatusForbidden)
-	}
 	var req deviceChallengeRequest
 	if c.Bind(&req) != nil || req.Username == "" || req.DeviceKey == "" || req.SrpA == "" {
 		return c.NoContent(http.StatusBadRequest)
@@ -65,9 +62,6 @@ type deviceVerifyRequest struct {
 
 // verifyDevice はフロントで計算した端末の署名を SaaSus に渡す。
 func verifyDevice(c echo.Context) error {
-	if !allowCookieMutation(c) {
-		return c.NoContent(http.StatusForbidden)
-	}
 	var req deviceVerifyRequest
 	if c.Bind(&req) != nil || req.Username == "" || req.DeviceKey == "" || req.Signature == "" || req.SecretBlock == "" || req.Timestamp == "" {
 		return c.NoContent(http.StatusBadRequest)
@@ -95,9 +89,6 @@ type confirmDeviceRequest struct {
 
 // confirmDevice は SRP 検証値を登録し、端末の記憶を有効化する。
 func confirmDevice(c echo.Context) error {
-	if !allowCookieMutation(c) {
-		return c.NoContent(http.StatusForbidden)
-	}
 	var req confirmDeviceRequest
 	if c.Bind(&req) != nil || req.DeviceKey == "" || req.PasswordVerifier == "" || req.Salt == "" {
 		return c.NoContent(http.StatusBadRequest)

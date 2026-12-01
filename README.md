@@ -60,7 +60,7 @@ npm start
 REACT_APP_API_ENDPOINT=http://localhost:8080 npm start
 ```
 
-バックエンドの CORS 設定では、フロントエンドのオリジンとして `http://localhost:3000` を許可しています。異なるオリジンで利用する場合は設定の変更が必要です。
+ローカル開発では、フロントエンドのオリジン `http://localhost:3000` を許可します。別のオリジンを使う場合や、`APP_ENV=local` 以外では、バックエンドの `APP_ORIGIN` にフロントエンドのオリジン（例：`https://app.example.com`）を設定してください。POST リクエストは、許可された `Origin` と JSON の `Content-Type` を確認します。
 
 ## 認証の流れ
 
