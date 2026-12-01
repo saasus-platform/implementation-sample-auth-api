@@ -1,184 +1,110 @@
-# SaaSus Sample Login Application
+# SaaSus 独自ログインサンプル
 
-SRP (Secure Remote Password) 認証を使用したサンプルログインアプリケーション
+SaaSus の認証 API を使い、独自のログイン画面を実装するためのサンプルです。React の画面と Go のバックエンドで構成されます。
 
-## セキュリティの特徴
+## 対応範囲
 
-このアプリケーションは、**SRPの本来の設計思想に沿った実装**を採用しています：
+- メールアドレスまたはログイン ID によるログイン
+- 一時パスワードによるログイン後のパスワード変更
+- 認証アプリ・メールの MFA ログイン、設定、無効化
+- 端末記憶と、記憶済み端末でのログイン
+- ユーザー情報の表示、トークンの更新、ログアウト
+- テナント属性を使ったユーザー名によるログインの応用例
 
-- ✅ **パスワードがネットワーク上を一切流れない**
-- ✅ **パスワードはブラウザ内でのみ使用される**
-- ✅ **バックエンドがパスワードを見ることがない**
-- ✅ **中間者攻撃に対して強い耐性**
+独自ログイン画面には、次の制約があります。
 
-## 📋 認証フロー
+- 利用者自身が確認コードを使ってパスワードを再設定する SaaSus の公開 API はありません。
+- **Google・SAML ログイン**：認証後は SaaSus 提供画面に戻るため、独自画面だけでは完結できません。
+- **テナント招待**：招待メールのリンク先は SaaSus 提供画面です。独自画面に誘導する方法はありません。
 
-```
-1. フロント: SRP_A生成
-   ↓
-2. フロント → バックエンド: { email, srp_a }  ← ✅ パスワードなし
-   ↓
-3. バックエンド → SaaSus API → バックエンド → フロント: { srp_b, salt, secret_block, ... }
-   ↓
-4. フロント: パスワードで署名計算  ← ✅ パスワードはローカルのみ
-   ↓
-5. フロント → バックエンド: { username, signature, timestamp, secret_block }  ← ✅ パスワードなし
-   ↓
-6. バックエンド → SaaSus API → バックエンド → フロント: { access_token, id_token, refresh_token }
-```
+MFA、端末記憶、トークン更新などは、利用する SaaSus 環境の設定に合わせて実際の動作を確認してください。
 
-## アーキテクチャ
-
-### バックエンド（Go）
-
-2つのエンドポイントで構成：
-
-1. **POST /challenge** - チャレンジパラメータ取得
-   - 入力: `{ email, srp_a }`
-   - 出力: `{ srp_b, salt, secret_block, pool_name, username, session }`
-
-2. **POST /verify** - 署名検証
-   - 入力: `{ username, signature, timestamp, secret_block, session }`
-   - 出力: `{ access_token, id_token, refresh_token }`
-
-### フロントエンド（React + TypeScript）
-
-- **SRP計算**: 自前実装（AWS Cognito互換）
-- **暗号化ライブラリ**: `crypto-js`（SHA-256、HMAC、HKDF）
-- **BigInteger演算**: `big-integer`
-- **HTTPクライアント**: `axios`
-
-## 🚀 セットアップ
+## 起動方法
 
 ### 前提条件
 
-- Go 1.24以上
-- Node.js 16以上
-- SaaSus アカウント
+- Go 1.24 以上
+- Node.js 20 以上
+- SaaSus の環境と API 認証情報
 
-### 環境変数の設定
-
-バックエンド用の`.env`ファイルを作成：
+### バックエンド
 
 ```bash
 cd backend-go
 cp .env.example .env
 ```
 
-`.env`ファイルを編集：
-
-```env
-SAASUS_SAAS_ID=your-saas-id
-SAASUS_API_KEY=your-api-key
-SAASUS_SECRET_KEY=your-secret-key
-PORT=80
-```
-
-### バックエンドの起動
+`.env` に SaaSus の認証情報を設定して起動します。
 
 ```bash
-cd backend-go
-go run main.go
+go run .
 ```
 
-サーバーは `http://localhost` で起動します（デフォルトポート: 80）。
+デフォルトの URL は `http://localhost`（ポート 80）です。`PORT` で変更できます。
 
-### フロントエンドの起動
-
-```bash
-cd frontend
-npm install
-npm start
-```
-
-アプリケーションは `http://localhost:3000` で起動します。
-
-## 📦 依存関係
-
-### バックエンド
-
-- `github.com/labstack/echo/v4` - Webフレームワーク
-- `github.com/saasus-platform/saasus-sdk-go` - SaaSus SDK
-- `github.com/joho/godotenv` - 環境変数管理
+`APP_ENV=local` の場合、ローカルの HTTP 通信で使えるよう Cookie に `Secure` を付けません。それ以外の場合は `Secure` を付けるため、HTTPS が必要です。
 
 ### フロントエンド
 
-- `react` - UIフレームワーク
-- `typescript` - 型安全性
-- `axios` - HTTPクライアント
-- `crypto-js` - 暗号化ライブラリ（SHA-256、HMAC、HKDF）
-- `big-integer` - BigInteger演算ライブラリ
+別のターミナルで起動します。
 
-## 🔍 実装の詳細
-
-### SRP認証ヘルパー（フロントエンド）
-
-`frontend/src/lib/srpAuth.ts`に実装：
-
-```typescript
-export class SRPAuthHelper {
-  // SRP_A（公開値）を生成
-  public getLargeAValue(): string
-
-  // パスワードからHKDFキーを計算
-  public getPasswordAuthenticationKey(
-    userPoolName: string,
-    username: string,
-    password: string,
-    serverBValue: string,
-    salt: string
-  ): number[]  // 16バイトのHKDFキー
-
-  // 署名を生成
-  public getSignature(
-    userPoolName: string,
-    username: string,
-    secretBlock: string,
-    dateNow: string,
-    hkdfKey: number[]
-  ): string  // Base64エンコードされた署名
-}
-
-// タイムスタンプ生成（AWS Cognito互換フォーマット）
-export const getNowString = (): string
+```bash
+cd frontend
+npm ci
+npm start
 ```
 
-**実装の特徴:**
-- AWS Cognito SRP認証プロトコルと完全互換
-- 3072-bit safe prime (N) を使用
-- HKDF (HMAC-based Key Derivation Function) による鍵導出
-- すべての暗号化処理をブラウザ内で完結
+`http://localhost:3000` にアクセスします。バックエンドの URL はデフォルトで `http://localhost` です。バックエンドのポートを変更した場合は、起動時に合わせて指定します。
 
-### バックエンドエンドポイント
-
-`backend-go/main.go`に実装：
-
-```go
-// チャレンジエンドポイント
-func challenge(c echo.Context) error
-
-// 検証エンドポイント
-func verify(c echo.Context) error
+```bash
+REACT_APP_API_ENDPOINT=http://localhost:8080 npm start
 ```
 
-## 技術的な詳細
+バックエンドの CORS 設定では、フロントエンドのオリジンとして `http://localhost:3000` を許可しています。異なるオリジンで利用する場合は設定の変更が必要です。
 
-### SRP認証プロトコル
+## 認証の流れ
 
-このアプリケーションは、AWS Cognito互換のSRP認証プロトコルを実装しています：
+通常のログインでは SRP 認証を使い、パスワードをバックエンドに送信しません。一時パスワードでログインした後の新しいパスワードは、変更のためバックエンドに送信します。
 
-1. **クライアント側（フロントエンド）**:
-   - ランダムな秘密値 `a` を生成
-   - 公開値 `A = g^a mod N` を計算
-   - サーバーから受け取った `B` と `salt` を使用
-   - `U = H(A | B)` を計算
-   - `x = H(salt | H(userPoolName | username | ":" | password))` を計算
-   - 共有秘密 `S = (B - k * g^x) ^ (a + U * x) mod N` を計算
-   - HKDF で鍵を導出: `hkdfKey = HKDF(S, U, "Caldera Derived Key")`
-   - HMAC-SHA256 で署名を生成
+1. フロントエンドで SRP の公開値 `A` を生成し、入力したメールアドレスまたはログイン ID とともに `/challenge` に送ります。
+2. バックエンドは SaaSus の `SignIn` を呼び出し、返されたチャレンジをフロントエンドに返します。
+3. フロントエンドはパスワードとチャレンジから署名を計算し、`/verify` に送ります。バックエンドは `RespondToSignInChallenge` で SaaSus に応答します。
+4. 結果に応じて、パスワード変更、MFA、端末認証などの追加チャレンジに応答します。認証が完了するとトークンを Cookie に設定します。
 
-2. **サーバー側（バックエンド）**:
-   - クライアントから `A` を受け取り、SaaSus APIに転送
-   - SaaSus APIから `B`、`salt`、`secret_block` を受け取り、クライアントに返す
-   - クライアントから署名を受け取り、SaaSus APIで検証
-   - 検証成功時にトークンを返す
+チャレンジに含まれる `session` は、一連の認証を継続するために SaaSus が返す値です。次のチャレンジへの応答に引き継ぎます。ログイン後の Cookie とは別のものです。
+
+### ユーザー名とテナントを使うログイン
+
+応用例として、テナントの文字列属性 `login_domain` に `@example.com` のような値を設定し、入力されたユーザー名と結合して認証できます。ユーザーは結合後のメールアドレスで登録されている必要があります。
+
+ログイン URL に `?tenant_id=テナントID` を指定すると、そのテナントを使用します。指定しない場合は画面でテナント ID を入力します。
+
+## MFA と端末記憶
+
+MFA は認証アプリ（`SOFTWARE_TOKEN_MFA`）とメール（`EMAIL_OTP`）に対応します。ログイン後の画面から設定・無効化でき、認証アプリは QR コードまたはセットアップキーで登録します。MFA を利用できなくなった場合は、SaaS 運用コンソールで管理者が解除します。
+
+メール方式は、メールアドレス認証のユーザーで、ドメイン・メール送信の設定が完了している場合に選択できます。設定を確認できない場合も選択できません。
+
+端末記憶は SaaSus の設定に従い、ユーザーが選択する設定の場合はログイン画面にチェックボックスを表示します。端末認証用の情報はブラウザの `localStorage` に保存します。この情報は同一オリジンの JavaScript から読み取れるため、XSS 対策が必要です。保存先や有効期間は、アプリの構成と運用方針に応じて検討してください。
+
+## トークンとログアウト
+
+ID・アクセストークンとリフレッシュトークンは HttpOnly Cookie に保存します。リフレッシュトークンの Cookie の保存期間は SaaSus の設定値に基づき、最大 400 日とします。Cookie の保存期間とトークンの有効期間は別です。端末キーがある場合は、提供画面の実装に合わせてリフレッシュトークンに連結します。この形式は公開 API リファレンスには記載されていません。
+
+ログイン後の対象 API で認証エラーが返った場合は、トークンを更新して一度だけ再試行します。更新できない場合は再ログインが必要です。ログアウト時はリフレッシュトークンを無効化し、Cookie を削除します。
+
+## SRP 認証と端末記憶
+
+通常ログインと端末認証では、ブラウザで SRP 認証の計算を行います。通常ログインではパスワードから署名を生成し、パスワード自体は送信しません。端末認証では、別途生成してブラウザに保存した端末認証用パスワードから署名を生成し、パスワード自体は送信しません。
+
+## テスト
+
+```bash
+cd backend-go
+go test ./...
+```
+
+```bash
+cd frontend
+CI=true npm test -- --watch=false --runInBand
+```

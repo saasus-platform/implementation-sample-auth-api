@@ -1,6 +1,5 @@
 /**
  * SRP (Secure Remote Password) 認証ヘルパー
- * 自前実装版（backend-go/srp_auth.goのJavaScript移植）
  */
 
 import * as crypto from 'crypto-js';
@@ -162,11 +161,9 @@ function getHashFromHex(hexStr: string): string {
  * ランダムな128バイトのBigIntegerを生成
  */
 function generateRandomBigInteger(): BigInteger {
-  const bytes: number[] = [];
-  for (let i = 0; i < 128; i++) {
-    bytes.push(Math.floor(Math.random() * 256));
-  }
-  const hexStr = bytesToHex(bytes);
+  const bytes = new Uint8Array(128);
+  window.crypto.getRandomValues(bytes);
+  const hexStr = bytesToHex(Array.from(bytes));
   return bigInt(hexStr, 16);
 }
 
@@ -410,53 +407,20 @@ export class SRPAuthHelper {
   }
 }
 
-/**
- * チャレンジリクエストのパラメータ
- */
-export interface ChallengeRequest {
-  email: string;
-  srpA: string;
-}
-
-/**
- * チャレンジレスポンスのパラメータ
- */
-export interface ChallengeResponse {
-  success: boolean;
-  message: string;
-  srpB?: string;
-  salt?: string;
-  secretBlock?: string;
-  poolName?: string;
-  username?: string;
-  session?: string;
-}
-
-/**
- * 検証リクエストのパラメータ
- */
-export interface VerifyRequest {
-  username: string;
-  signature: string;
-  timestamp: string;
-  secretBlock: string;
-  session: string;
-}
-
-/**
- * トークン情報
- */
-export interface TokenInfo {
-  access_token: string;
-  id_token: string;
-  refresh_token: string;
-}
-
-/**
- * 検証レスポンス
- */
-export interface VerifyResponse {
-  success: boolean;
-  message: string;
-  tokens?: TokenInfo;
+// 端末登録用の検証値を生成する。パスワードは API に送らない。
+export function createDeviceVerifier(group: string, key: string) {
+  const passwordBytes = new Uint8Array(40);
+  const saltBytes = new Uint8Array(16);
+  window.crypto.getRandomValues(passwordBytes);
+  window.crypto.getRandomValues(saltBytes);
+  const password = bytesToHex(Array.from(passwordBytes));
+  const salt = bigInt(bytesToHex(Array.from(saltBytes)), 16);
+  const userHash = getHashFromData(Array.from(new TextEncoder().encode(group + key + ':' + password)));
+  const x = bigInt(getHashFromHex(padHex(salt) + userHash), 16);
+  const verifier = bigInt(2).modPow(x, bigInt(INIT_N, 16));
+  return {
+    password,
+    salt: crypto.enc.Base64.stringify(crypto.enc.Hex.parse(padHex(salt))),
+    passwordVerifier: crypto.enc.Base64.stringify(crypto.enc.Hex.parse(padHex(verifier))),
+  };
 }

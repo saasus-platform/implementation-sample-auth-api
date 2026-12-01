@@ -202,3 +202,42 @@ code {
   border-color: #007bff;
   box-shadow: 0 0 0 2px rgba(0, 123, 255, 0.25);
 }
+/* 認証アプリの登録 */
+.mfa-setup {
+  margin: 16px 0 24px;
+  padding: 20px;
+  border: 1px solid #dee2e6;
+  border-radius: 8px;
+  background: #f8f9fa;
+}
+
+.mfa-setup h3 { margin: 0 0 16px; font-size: 18px; }
+.mfa-setup p { line-height: 1.5; }
+.mfa-qr { display: flex; justify-content: center; margin: 16px 0; }
+.mfa-qr svg { max-width: 100%; height: auto; }
+.mfa-manual { margin: 16px 0 24px; font-size: 14px; }
+.mfa-manual summary { color: #0056b3; cursor: pointer; }
+.mfa-manual label { display: block; font-weight: 500; margin-bottom: 6px; }
+.mfa-manual textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 10px;
+  border: 1px solid #ced4da;
+  border-radius: 4px;
+  background: #fff;
+  overflow-wrap: anywhere;
+  resize: vertical;
+}
+.mfa-code { margin: 0 0 20px; }
+.mfa-actions { display: grid; gap: 10px; }
+.mfa-cancel {
+  padding: 10px;
+  border: 1px solid #6c757d;
+  border-radius: 4px;
+  background: #fff;
+  color: #495057;
+  font-size: 16px;
+  cursor: pointer;
+}
+.mfa-cancel:disabled { opacity: 0.6; cursor: not-allowed; }
